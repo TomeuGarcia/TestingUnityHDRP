@@ -732,15 +732,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4c47b9ec8e7caf4aa1d370904cd9a55, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _inputMode: 1
+  _joystickMagnitudeRemapCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 1250
+      outSlope: 1250
+      tangentMode: 34
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.08
+      value: 100
+      inSlope: 2053.5713
+      outSlope: 2053.5713
+      tangentMode: 34
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.15
+      value: 300
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 0.3
+      value: 1000
+      inSlope: 4666.6665
+      outSlope: 4666.6665
+      tangentMode: 34
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
   _rotating: {fileID: 1808848262}
   _mouseTrail: {fileID: 1584734080}
   _fps: 60
   _mouseConfig_ClockwiseCircleInput:
-    weight_Angle: 2
-    weight_Magnitude: 0.3
-    resultMultiplier: 40
-  _maxSpeed: 10
-  _acceleration: 10
+    weight_Angle: 1
+    weight_Magnitude: 1
+    resultMultiplier: 0.3
+  _maxSpeed: 100000
+  _acceleration: 100000
 --- !u!4 &1950830983
 Transform:
   m_ObjectHideFlags: 0

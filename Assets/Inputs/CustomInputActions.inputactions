@@ -1,0 +1,35 @@
+{
+    "version": 1,
+    "name": "CustomInputActions",
+    "maps": [
+        {
+            "name": "Default",
+            "id": "8237afa5-d972-436f-a8eb-1754140de621",
+            "actions": [
+                {
+                    "name": "Look_Joystick",
+                    "type": "Value",
+                    "id": "42c8c9dc-2089-4d99-bb8e-874ed6d3113a",
+                    "expectedControlType": "Vector2",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": true
+                }
+            ],
+            "bindings": [
+                {
+                    "name": "",
+                    "id": "fb592593-1323-4f37-b3c3-87caf35f514c",
+                    "path": "<Gamepad>/rightStick",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Look_Joystick",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                }
+            ]
+        }
+    ],
+    "controlSchemes": []
+}
