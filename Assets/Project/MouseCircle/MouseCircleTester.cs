@@ -16,17 +16,19 @@ namespace MouseCircle
         [SerializeField] private TrailRenderer _mouseTrail;
         [SerializeField] private int _fps = 30;
         [Space(20)]
-        [SerializeField] private ClockwiseCircleInput.Configuration _mouseConfig_ClockwiseCircleInput;
+        [SerializeField] private ClockwiseCircleInput.Modifiers _modifiers_MouseInput;
+        [Space(10)]
+        [SerializeField] private ClockwiseCircleInput.Modifiers _modifiers_JoystickInput;
         [Space(50)]
         [SerializeField, Min(0.001f)] private float _maxSpeed = 10.0f;
         [SerializeField, Min(0.001f)] private float _acceleration = 10.0f;
         
-        private CustomInputActions _customInputActions;
 
 
         private float _currentSpeed;
         private float _accumulatedAngle;
         private ClockwiseCircleInput _clockwiseCircleInput;
+        private CustomInputActions _customInputActions;
         private Vector2 _previousJoystickInput_LookInputNormalized;
 
 
@@ -38,7 +40,7 @@ namespace MouseCircle
             _accumulatedAngle = 0.0f;
 
             _clockwiseCircleInput = new ClockwiseCircleInput();
-            _clockwiseCircleInput.Initialize(_mouseConfig_ClockwiseCircleInput);
+            _clockwiseCircleInput.Initialize();
 
             _customInputActions = new CustomInputActions();
             _customInputActions.Enable();
@@ -54,7 +56,7 @@ namespace MouseCircle
             Application.targetFrameRate = _fps;
 
             DrawMouseTrail();
-            GetInput(out bool input_Cancel, out Vector2 input_PositionDelta);
+            GetInput(out ClockwiseCircleInput.Modifiers modifiers, out bool input_Cancel, out Vector2 input_PositionDelta);
 
             if (input_Cancel)
             {
@@ -65,14 +67,14 @@ namespace MouseCircle
             }
 
             float deltaTime = Time.deltaTime;
-            if (!_clockwiseCircleInput.ProcessInputIntoClockwiseAngle(deltaTime, input_PositionDelta, out float resultingAngle))
+            if (!_clockwiseCircleInput.ProcessInputIntoClockwiseAngle(modifiers, deltaTime, input_PositionDelta, out float resultingAngle))
             {
                 _currentSpeed = 0.0f;
                 Debug.Log("RESET");
             }
 
             resultingAngle = Mathf.Min(resultingAngle, _maxSpeed);
-            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, _acceleration * deltaTime); // deltaTime ?
+            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, _acceleration * deltaTime);
             float extraAngleToAdd = _currentSpeed;
 
             float newAccumulatedAngle = (_accumulatedAngle + extraAngleToAdd + 360.0f) % 360.0f;
@@ -84,18 +86,22 @@ namespace MouseCircle
         }
 
 
-        private void GetInput(out bool cancel, out Vector2 positionDelta)
+        private void GetInput(out ClockwiseCircleInput.Modifiers modifiers, out bool cancel, out Vector2 positionDelta)
         {
+            modifiers = null;
             cancel = false;
             positionDelta = Vector2.zero;
 
             if (_inputMode == InputMode.Mouse)
             {
+                modifiers = _modifiers_MouseInput;
                 cancel = !Input.GetKey(KeyCode.Mouse0) || Input.GetKeyDown(KeyCode.Mouse0);
                 positionDelta = Input.mousePositionDelta;
             }
             else if (_inputMode == InputMode.Joystick)
             {
+                modifiers = _modifiers_JoystickInput;
+
                 Vector2 lookInput = _customInputActions.Default.Look_Joystick.ReadValue<Vector2>();
                 float lookInputMagnitude = lookInput.magnitude;
                 Vector2 lookInputNormalized = lookInput;
@@ -125,7 +131,7 @@ namespace MouseCircle
                 }
                 else
                 {
-                    Debug.Log("positionDeltaMagnitude:" +positionDeltaMagnitude);
+                    Debug.Log("positionDeltaMagnitude: " + positionDeltaMagnitude);
                     Vector2 positionDeltaDirection = positionDelta / positionDeltaMagnitude;
                     positionDelta = positionDeltaDirection * _joystickMagnitudeRemapCurve.Evaluate(positionDeltaMagnitude);
                 }

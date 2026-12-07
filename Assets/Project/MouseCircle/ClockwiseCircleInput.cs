@@ -8,7 +8,7 @@ namespace MouseCircle
     public class ClockwiseCircleInput
     {
         [System.Serializable]
-        public class Configuration
+        public class Modifiers
         {
             [SerializeField, Min(0.0f)] public float weight_Angle = 1.0f;
             [SerializeField, Min(0.0f)] public float weight_Magnitude = 1.0f;
@@ -55,24 +55,20 @@ namespace MouseCircle
             }
         }
 
-        private Configuration _configuration;
         private bool _needsToReset;
         private bool _previousLoopWasIncorrect;
         private float _oldTotalAngle;
         private float _previousNewTotalAngle;
-        private float _previousValidNewTotalAngle;
 
         private AccumulatedState _accumulatedState_Previous;
         private AccumulatedState _accumulatedState_Current;
 
-        public void Initialize(Configuration configuration)
+        public void Initialize()
         {
-            _configuration = configuration;
             _needsToReset = true;
             _previousLoopWasIncorrect = false;
             _oldTotalAngle = 0.0f;
             _previousNewTotalAngle = 0.0f;
-            _previousValidNewTotalAngle = 0.0f;
             _accumulatedState_Previous.Reset();
             _accumulatedState_Current.Reset();
         }
@@ -84,7 +80,7 @@ namespace MouseCircle
             _accumulatedState_Current.Reset();
         }
 
-        public bool ProcessInputIntoClockwiseAngle(float deltaTime, Vector2 rawInput_PositionDelta, out float resultingAngle)
+        public bool ProcessInputIntoClockwiseAngle(Modifiers modifiers, float deltaTime, Vector2 rawInput_PositionDelta, out float resultingAngle)
         {
             const float MinDeltaTime = 1.0f / 30;       // hardcoded constant
             _accumulatedState_Current.deltaTime += deltaTime;
@@ -132,12 +128,20 @@ namespace MouseCircle
                 float bendAngle = (stepBendAngle * halfSteps) - (stepBendAngle * (i + 0.5f));
                 Vector2 positionDelta_StepDirection = Rotate(positionDelta_Direction, bendAngle).normalized;
                 //Debug.Log($"{i}/{steps}      {positionDelta_StepDirection}    {positionDelta_Direction}");
-                ProcessInputIntoClockwiseAngle_Iteration(positionDelta_StepDirection, magnitudeStep, out float resultingAngleIteration);
-                resultingAngle += resultingAngleIteration;
+                bool correctLoop = ProcessInputIntoClockwiseAngle_Iteration(modifiers, positionDelta_StepDirection, magnitudeStep, out float resultingAngleIteration);
+                if (correctLoop)
+                {
+                    resultingAngle += resultingAngleIteration;
+                }
+                else
+                {
+                    resultingAngle = 0.0f;
+                    break;
+                }
             }
             /////
 
-            resultingAngle *= _configuration.resultMultiplier;
+            resultingAngle *= modifiers.resultMultiplier;
             _accumulatedState_Current.resultingAngle = resultingAngle;
             _accumulatedState_Previous.Copy(_accumulatedState_Current);
             _accumulatedState_Current.Reset();
@@ -145,7 +149,7 @@ namespace MouseCircle
             return true;
         }
 
-        private bool ProcessInputIntoClockwiseAngle_Iteration(Vector2 positionDelta_Direction, float positionDelta_Magnitude, out float resultingAngle)
+        private bool ProcessInputIntoClockwiseAngle_Iteration(Modifiers modifiers, Vector2 positionDelta_Direction, float positionDelta_Magnitude, out float resultingAngle)
         {
             float angle_DirectionY = Atan2Deg(positionDelta_Direction.y, positionDelta_Direction.x);
 
@@ -160,7 +164,6 @@ namespace MouseCircle
                 _previousLoopWasIncorrect = false;
                 _oldTotalAngle = newTotalAngle;
                 _previousNewTotalAngle = newTotalAngle;
-                _previousValidNewTotalAngle = newTotalAngle;
             }
 
 
@@ -195,11 +198,11 @@ namespace MouseCircle
             {
                 finalAngle = 0.0f;
                 angleDifference = 0.0f;
-                Debug.Log("IT 1");
+                //Debug.Log("IT 1");
             }
             else
             {
-                float angleAndMagnitudeCombined = (angleDifference * _configuration.weight_Angle) + (positionDelta_Magnitude * _configuration.weight_Magnitude);
+                float angleAndMagnitudeCombined = (angleDifference * modifiers.weight_Angle) + (positionDelta_Magnitude * modifiers.weight_Magnitude);
                 finalAngle = angleAndMagnitudeCombined;
 
                 if (false)
@@ -222,10 +225,8 @@ namespace MouseCircle
                 }
                 resultingAngle = 0.0f;
                 //Debug.Log("IT 3");
-                return true;
+                return false;
             }
-
-            _previousValidNewTotalAngle = newTotalAngle;
 
             resultingAngle = finalAngle;
             //Debug.Log("IT 4");
