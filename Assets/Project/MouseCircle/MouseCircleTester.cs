@@ -9,20 +9,92 @@ namespace MouseCircle
     {
         private enum InputMode { Mouse, Joystick }
 
+        [System.Serializable]
+        public struct SpeedThresholds
+        {
+            [System.Serializable]
+            private struct Beat
+            {
+                [SerializeField, Min(0.0f)] public float speed;
+                [SerializeField] public Color color;
+            }
+
+            [SerializeField, Min(0.001f)] private float _speedDamp;
+            [SerializeField, Min(0.001f)] private float _speedMinChange;
+            [SerializeField] private Beat[] _thresholdBeats;
+            private float _currentDampedSpeed;
+            public float CurrentDampedSpeed => _currentDampedSpeed;
+
+            public void Clear()
+            {
+                _currentDampedSpeed = 0.0f;
+            }
+
+            public void Update(float deltaTime, float targetSpeed)
+            {
+                float previousDampedSpeed = _currentDampedSpeed;
+                _currentDampedSpeed = Mathf.Lerp(_currentDampedSpeed, targetSpeed, deltaTime * _speedDamp);
+                float dampedSpeedChange = Mathf.Abs(_currentDampedSpeed - previousDampedSpeed);
+                float dampedSpeedMinChange = deltaTime * _speedMinChange;
+                if (dampedSpeedChange < dampedSpeedMinChange)
+                {
+                    _currentDampedSpeed = Mathf.MoveTowards(previousDampedSpeed, targetSpeed, dampedSpeedMinChange);
+                }
+            }
+
+            public Color GetColor()
+            {
+                for (int i = _thresholdBeats.Length - 1; i >= 0; --i)
+                {
+                    if (_thresholdBeats[i].speed < _currentDampedSpeed)
+                    {
+                        return _thresholdBeats[i].color;
+                    }
+                }
+                return _thresholdBeats[0].color;
+            }
+        }
+
+
+        [System.Serializable]
+        public class Configuration
+        {
+            [Header("DEBUG")]
+            [SerializeField, Min(10)] public int fps = 30;
+            [SerializeField] public bool logReset;
+            [SerializeField] public bool logSpeed;
+            [SerializeField] public bool logJoystick;
+
+            [Space(30)]
+            [Header("INPUT - Mouse")]
+            [SerializeField] public ClockwiseCircleInput.Modifiers modifiers_MouseInput;
+
+            [Space(15)]
+            [Header("INPUT - Joystick")]
+            [SerializeField] public AnimationCurve joystickInputMagnitudeRemapCurve = AnimationCurve.Linear(0, 0, 1, 1);
+            [Space(10)]
+            [SerializeField] public ClockwiseCircleInput.Modifiers modifiers_JoystickInput;
+
+            [Space(30)]
+            [Header("ROTATION - Logic")]
+            [SerializeField, Min(0.001f)] public float maxSpeed = 10.0f;
+            [Space(5)]
+            [SerializeField, Min(0.001f)] public float acceleration = 10.0f;
+            [SerializeField, Min(0.001f)] public float deceleration = 10.0f;
+
+            [Space(15)]
+            [Header("ROTATION - View")]
+            [SerializeField] public SpeedThresholds speedThresholds;
+        }
+
+
         [SerializeField] private InputMode _inputMode = InputMode.Mouse;
-        [SerializeField] private AnimationCurve _joystickMagnitudeRemapCurve = AnimationCurve.Linear(0, 0, 1, 1);
         [Space(20)]
         [SerializeField] private Transform _rotating;
         [SerializeField] private TrailRenderer _mouseTrail;
-        [SerializeField] private int _fps = 30;
+        [SerializeField] private Material _looperRendererMaterial;
         [Space(20)]
-        [SerializeField] private ClockwiseCircleInput.Modifiers _modifiers_MouseInput;
-        [Space(10)]
-        [SerializeField] private ClockwiseCircleInput.Modifiers _modifiers_JoystickInput;
-        [Space(50)]
-        [SerializeField, Min(0.001f)] private float _maxSpeed = 10.0f;
-        [SerializeField, Min(0.001f)] private float _acceleration = 10.0f;
-        
+        [SerializeField] private Configuration _configuration;
 
 
         private float _currentSpeed;
@@ -30,6 +102,7 @@ namespace MouseCircle
         private ClockwiseCircleInput _clockwiseCircleInput;
         private CustomInputActions _customInputActions;
         private Vector2 _previousJoystickInput_LookInputNormalized;
+        private Color _defaultLooperColor;
 
 
         private void Awake()
@@ -44,37 +117,44 @@ namespace MouseCircle
 
             _customInputActions = new CustomInputActions();
             _customInputActions.Enable();
+
+            _defaultLooperColor = _looperRendererMaterial.color;
         }
 
         private void OnDestroy()
         {
             _customInputActions.Disable();
+            SetLooperColor(_defaultLooperColor);
         }
 
         void Update()
         {
-            Application.targetFrameRate = _fps;
+            Application.targetFrameRate = _configuration.fps;
 
             DrawMouseTrail();
             GetInput(out ClockwiseCircleInput.Modifiers modifiers, out bool input_Cancel, out Vector2 input_PositionDelta);
+            float deltaTime = Time.deltaTime;
 
             if (input_Cancel)
             {
-                _currentSpeed = 0.0f;
+                _currentSpeed = 0.0f;                
                 _clockwiseCircleInput.OnStopCheckingInput();
                 _mouseTrail.Clear();
+                _configuration.speedThresholds.Clear();
+                UpdateLooperColor(deltaTime);
                 return;
             }
 
-            float deltaTime = Time.deltaTime;
             if (!_clockwiseCircleInput.ProcessInputIntoClockwiseAngle(modifiers, deltaTime, input_PositionDelta, out float resultingAngle))
             {
                 _currentSpeed = 0.0f;
-                Debug.Log("RESET");
+                _configuration.speedThresholds.Clear();
+                if (_configuration.logReset) Debug.Log("RESET");
             }
 
-            resultingAngle = Mathf.Min(resultingAngle, _maxSpeed);
-            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, _acceleration * deltaTime);
+            float acceleration = _currentSpeed > resultingAngle ? _configuration.deceleration : _configuration.acceleration;
+            resultingAngle = Mathf.Min(resultingAngle, _configuration.maxSpeed);
+            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, acceleration * deltaTime);
             float extraAngleToAdd = _currentSpeed;
 
             float newAccumulatedAngle = (_accumulatedAngle + extraAngleToAdd + 360.0f) % 360.0f;
@@ -82,7 +162,10 @@ namespace MouseCircle
             _accumulatedAngle = newAccumulatedAngle;
             _rotating.rotation = Quaternion.AngleAxis(newAccumulatedAngle, Vector3.up);
 
-            Debug.Log($"CURRENT SPEED: {_currentSpeed}");
+            _configuration.speedThresholds.Update(deltaTime, _currentSpeed);
+
+            UpdateLooperColor(deltaTime);
+            if (_configuration.logSpeed) Debug.Log($"CURRENT SPEED: {_currentSpeed}      CURRENT DAMPED SPEED: {_configuration.speedThresholds.CurrentDampedSpeed}");
         }
 
 
@@ -94,13 +177,13 @@ namespace MouseCircle
 
             if (_inputMode == InputMode.Mouse)
             {
-                modifiers = _modifiers_MouseInput;
+                modifiers = _configuration.modifiers_MouseInput;
                 cancel = !Input.GetKey(KeyCode.Mouse0) || Input.GetKeyDown(KeyCode.Mouse0);
                 positionDelta = Input.mousePositionDelta;
             }
             else if (_inputMode == InputMode.Joystick)
             {
-                modifiers = _modifiers_JoystickInput;
+                modifiers = _configuration.modifiers_JoystickInput;
 
                 Vector2 lookInput = _customInputActions.Default.Look_Joystick.ReadValue<Vector2>();
                 float lookInputMagnitude = lookInput.magnitude;
@@ -131,9 +214,10 @@ namespace MouseCircle
                 }
                 else
                 {
-                    Debug.Log("positionDeltaMagnitude: " + positionDeltaMagnitude);
                     Vector2 positionDeltaDirection = positionDelta / positionDeltaMagnitude;
-                    positionDelta = positionDeltaDirection * _joystickMagnitudeRemapCurve.Evaluate(positionDeltaMagnitude);
+                    float remappedPositionDeltaMagnitude = _configuration.joystickInputMagnitudeRemapCurve.Evaluate(positionDeltaMagnitude);
+                    positionDelta = positionDeltaDirection * remappedPositionDeltaMagnitude;
+                    if (_configuration.logJoystick) Debug.Log($"Joystick Delta Magnitude:   {positionDeltaMagnitude}   --->   {remappedPositionDeltaMagnitude}");
                 }
 
                 _previousJoystickInput_LookInputNormalized = lookInputNormalized;
@@ -154,6 +238,17 @@ namespace MouseCircle
                 Vector3 joystickWorldPosition = new Vector3(lookInput.x, -1.0f, lookInput.y);
                 _mouseTrail.transform.position = joystickWorldPosition;
             }                
+        }
+
+        private void UpdateLooperColor(float deltaTime)
+        {
+            Color currentColor = _configuration.speedThresholds.GetColor();
+            SetLooperColor(currentColor);
+        }
+
+        private void SetLooperColor(Color color)
+        {
+            _looperRendererMaterial.SetColor("_Color", color);
         }
     }
 
