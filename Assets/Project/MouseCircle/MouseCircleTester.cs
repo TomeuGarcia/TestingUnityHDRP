@@ -61,6 +61,8 @@ namespace MouseCircle
         {
             [Header("DEBUG")]
             [SerializeField, Min(10)] public int fps = 30;
+            [SerializeField] public bool useRealDeltaTime = false;
+            [Space(5)]
             [SerializeField] public bool logReset;
             [SerializeField] public bool logSpeed;
             [SerializeField] public bool logJoystick;
@@ -72,6 +74,7 @@ namespace MouseCircle
             [Space(15)]
             [Header("INPUT - Joystick")]
             [SerializeField] public AnimationCurve joystickInputMagnitudeRemapCurve = AnimationCurve.Linear(0, 0, 1, 1);
+            [SerializeField, Min(0.01f)] public float joystickInputDampSpeed = 1.0f;
             [Space(10)]
             [SerializeField] public ClockwiseCircleInput.Modifiers modifiers_JoystickInput;
 
@@ -104,6 +107,9 @@ namespace MouseCircle
         private Vector2 _previousJoystickInput_LookInputNormalized;
         private Color _defaultLooperColor;
 
+        private System.DateTime _lastCachedTimestamp;
+        private float _realDeltaTime;
+
 
         private void Awake()
         {
@@ -130,10 +136,17 @@ namespace MouseCircle
         void Update()
         {
             Application.targetFrameRate = _configuration.fps;
+            
+            UpdateRealDeltaTime(out bool skipUpdate);
+            if (skipUpdate && _configuration.useRealDeltaTime)
+            {
+                return;
+            }
+
+            float deltaTime = _configuration.useRealDeltaTime ? _realDeltaTime : Time.deltaTime;
 
             DrawMouseTrail();
-            GetInput(out ClockwiseCircleInput.Modifiers modifiers, out bool input_Cancel, out Vector2 input_PositionDelta);
-            float deltaTime = Time.deltaTime;
+            GetInput(deltaTime, out ClockwiseCircleInput.Modifiers modifiers, out bool input_Cancel, out Vector2 input_PositionDelta);
 
             if (input_Cancel)
             {
@@ -169,7 +182,26 @@ namespace MouseCircle
         }
 
 
-        private void GetInput(out ClockwiseCircleInput.Modifiers modifiers, out bool cancel, out Vector2 positionDelta)
+
+        private void UpdateRealDeltaTime(out bool skipUpdate)
+        {
+            System.DateTime nowTimestamp = System.DateTime.Now;
+            _realDeltaTime = (float)(nowTimestamp - _lastCachedTimestamp).TotalSeconds;
+
+            int derivedFrameRate = Mathf.RoundToInt(1.0f / _realDeltaTime);
+            if (derivedFrameRate > _configuration.fps)
+            {
+                //Debug.Log("Skip");
+                skipUpdate = true;
+                return;
+            }
+
+            skipUpdate = false;
+            _lastCachedTimestamp = nowTimestamp;
+            //Debug.Log($"{_realDeltaTime}   -->   {derivedFrameRate}");
+        }
+
+        private void GetInput(float deltaTime, out ClockwiseCircleInput.Modifiers modifiers, out bool cancel, out Vector2 positionDelta)
         {
             modifiers = null;
             cancel = false;
@@ -205,6 +237,8 @@ namespace MouseCircle
                         _previousJoystickInput_LookInputNormalized = lookInputNormalized;
                     }
                 }
+
+                lookInputNormalized = Vector2.Lerp(_previousJoystickInput_LookInputNormalized, lookInputNormalized, deltaTime * _configuration.joystickInputDampSpeed);
 
                 positionDelta = (lookInputNormalized - _previousJoystickInput_LookInputNormalized);
                 float positionDeltaMagnitude = positionDelta.magnitude;

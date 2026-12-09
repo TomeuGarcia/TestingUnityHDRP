@@ -141,6 +141,9 @@ namespace MouseCircle
             }
             /////
 
+            float framerateCorrection = Mathf.Min(1.0f, MinDeltaTime / _accumulatedState_Current.deltaTime);
+            resultingAngle *= framerateCorrection;
+
             resultingAngle *= modifiers.resultMultiplier;
             _accumulatedState_Current.resultingAngle = resultingAngle;
             _accumulatedState_Previous.Copy(_accumulatedState_Current);
