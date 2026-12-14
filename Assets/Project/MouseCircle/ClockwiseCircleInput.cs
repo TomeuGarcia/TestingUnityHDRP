@@ -13,6 +13,12 @@ namespace MouseCircle
             [SerializeField, Min(0.0f)] public float weight_Angle = 1.0f;
             [SerializeField, Min(0.0f)] public float weight_Magnitude = 1.0f;
             [Space(5)]
+            // NEW: movement magnitude at which the angular contribution reaches
+            // full strength. Below this value, angular contribution is scaled down.
+            // This controls small-circle sensitivity without changing either weight.
+            [Tooltip("Reference movement magnitude at which the angular contribution reaches full strength. Lower values make small circles less effective.")]
+            [SerializeField, Min(0.001f)] public float angleMagnitudeReference = 0.5f;
+            [Space(5)]
             [SerializeField, Min(0.0f)] public float resultMultiplier = 10.0f;
         }
 
@@ -82,10 +88,22 @@ namespace MouseCircle
 
         public bool ProcessInputIntoClockwiseAngle(Modifiers modifiers, float deltaTime, Vector2 rawInput_PositionDelta, out float resultingAngle)
         {
-            const float MinDeltaTime = 1.0f / 30;       // hardcoded constant
+            // The input is processed in batches with a 30 FPS reference interval.
+            const float MinDeltaTime = 1.0f / 30;       // original hardcoded interval
             _accumulatedState_Current.deltaTime += deltaTime;
-            _accumulatedState_Current.positionDelta += (rawInput_PositionDelta * deltaTime);
-            bool shouldReturnPreviousState = _accumulatedState_Current.deltaTime < MinDeltaTime;
+
+            // CHANGED: normalize accumulated per-frame displacement against the
+            // 30 FPS reference. At frame times above 1/30 s, use the actual elapsed
+            // time; at faster frame rates, use the fixed reference interval.
+            // This preserves the intended reference scale used by the rest of the
+            // algorithm; validate sub-30 FPS behaviour separately if needed.
+            float inputTimeScale = Mathf.Max(deltaTime, MinDeltaTime);
+            _accumulatedState_Current.positionDelta +=
+                rawInput_PositionDelta * inputTimeScale;
+
+            bool shouldReturnPreviousState =
+                _accumulatedState_Current.deltaTime < MinDeltaTime;
+
             if (shouldReturnPreviousState)
             {
                 if (_accumulatedState_Previous.deltaTime < 0.0001f)
@@ -93,8 +111,11 @@ namespace MouseCircle
                     resultingAngle = 0.0f;
                     return false;
                 }
-                float proportionRatio = deltaTime / _accumulatedState_Previous.deltaTime;
-                resultingAngle = _accumulatedState_Previous.resultingAngle * proportionRatio;
+
+                // CHANGED: reuse the previous batch's 30 FPS-normalized target as-is.
+                // Do not multiply it by this individual frame's deltaTime; doing so
+                // made the target fluctuate within the same input-processing window.
+                resultingAngle = _accumulatedState_Previous.resultingAngle;
                 return true;
             }
             _accumulatedState_Current.BakePositionDelta();
@@ -141,6 +162,8 @@ namespace MouseCircle
             }
             /////
 
+            // Keep the original correction for batches that exceed the 1/30 s
+            // reference interval. This limits the accumulated result for long frames.
             float framerateCorrection = Mathf.Min(1.0f, MinDeltaTime / _accumulatedState_Current.deltaTime);
             resultingAngle *= framerateCorrection;
 
@@ -205,12 +228,25 @@ namespace MouseCircle
             }
             else
             {
-                float angleAndMagnitudeCombined = (angleDifference * modifiers.weight_Angle) + (positionDelta_Magnitude * modifiers.weight_Magnitude);
-                finalAngle = angleAndMagnitudeCombined;
+                // NEW: small circles can still produce large direction-angle changes.
+                // Scale only the angular term according to movement magnitude; the
+                // magnitude term and the existing weight_Magnitude are unchanged.
+                // At/above angleMagnitudeReference the angular term has full strength.
+                float angleMagnitudeFactor = Mathf.Clamp01(positionDelta_Magnitude / modifiers.angleMagnitudeReference);
+
+                // Original angleDifference * weight_Angle, now attenuated for small moves.
+                float angularContribution =
+                    angleDifference * modifiers.weight_Angle * angleMagnitudeFactor;
+
+                // Original magnitude contribution is deliberately preserved.
+                float magnitudeContribution =
+                    positionDelta_Magnitude * modifiers.weight_Magnitude;
+
+                finalAngle = angularContribution + magnitudeContribution;
 
                 if (false)
                 {
-                    Debug.Log($"a {angleDifference}       m {positionDelta_Magnitude}       com={angleAndMagnitudeCombined}");
+                    Debug.Log($"a {angleDifference}       m {positionDelta_Magnitude}       com={finalAngle}");
                 }
             }
 

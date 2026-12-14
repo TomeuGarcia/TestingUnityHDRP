@@ -33,8 +33,14 @@ namespace MouseCircle
             public void Update(float deltaTime, float targetSpeed)
             {
                 float previousDampedSpeed = _currentDampedSpeed;
-                _currentDampedSpeed = Mathf.Lerp(_currentDampedSpeed, targetSpeed, deltaTime * _speedDamp);
-                float dampedSpeedChange = Mathf.Abs(_currentDampedSpeed - previousDampedSpeed);
+
+                // CHANGED: exponential interpolation gives a consistent damping
+                // response over elapsed time instead of using Lerp(deltaTime * damp).
+                float t = 1.0f - Mathf.Exp(-_speedDamp * deltaTime);
+
+                _currentDampedSpeed = Mathf.Lerp(_currentDampedSpeed, targetSpeed, t);
+
+                float dampedSpeedChange = Mathf.Abs( _currentDampedSpeed - previousDampedSpeed);
                 float dampedSpeedMinChange = deltaTime * _speedMinChange;
                 if (dampedSpeedChange < dampedSpeedMinChange)
                 {
@@ -60,9 +66,7 @@ namespace MouseCircle
         public class Configuration
         {
             [Header("DEBUG")]
-            [SerializeField, Min(10)] public int fps = 30;
-            [SerializeField] public bool useRealDeltaTime = false;
-            [Space(5)]
+            [SerializeField, Min(10)] public int fps = 60;
             [SerializeField] public bool logReset;
             [SerializeField] public bool logSpeed;
             [SerializeField] public bool logJoystick;
@@ -108,13 +112,12 @@ namespace MouseCircle
         private Vector2 _previousJoystickInput_LookInputNormalized;
         private Color _defaultLooperColor;
 
-        private System.DateTime _lastCachedTimestamp;
-        private float _realDeltaTime;
-
-
         private void Awake()
         {
-            QualitySettings.vSyncCount = 1;
+            // CHANGED: test-only FPS selector. VSync must be disabled or it can
+            // override targetFrameRate. This setting is not used as game delta time.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = _configuration.fps;
 
             _currentSpeed = 0.0f;
             _accumulatedAngle = 0.0f;
@@ -134,28 +137,29 @@ namespace MouseCircle
             SetLooperColor(_defaultLooperColor);
         }
 
-        void Update()
+        private void Update()
         {
+            // Test only: changing this value changes the requested rendering rate.
             Application.targetFrameRate = _configuration.fps;
-            
-            UpdateRealDeltaTime(out bool skipUpdate);
-            if (skipUpdate && _configuration.useRealDeltaTime)
-            {
-                return;
-            }
 
-            float deltaTime = _configuration.useRealDeltaTime ? _realDeltaTime : Time.deltaTime;
+            // CHANGED: the only gameplay time source is Unity's frame delta time.
+            float deltaTime = Time.deltaTime;
 
             DrawMouseTrail();
-            GetInput(deltaTime, out ClockwiseCircleInput.Modifiers modifiers, out bool input_Cancel, out Vector2 input_PositionDelta);
+            GetInput(
+                deltaTime,
+                out ClockwiseCircleInput.Modifiers modifiers,
+                out bool input_Cancel,
+                out Vector2 input_PositionDelta
+            );
 
             if (input_Cancel)
             {
-                _currentSpeed = 0.0f;                
+                _currentSpeed = 0.0f;
                 _clockwiseCircleInput.OnStopCheckingInput();
                 _mouseTrail.Clear();
                 _configuration.speedThresholds.Clear();
-                UpdateLooperColor(deltaTime);
+                UpdateLooperColor();
                 return;
             }
 
@@ -166,43 +170,45 @@ namespace MouseCircle
                 if (_configuration.logReset) Debug.Log("RESET");
             }
 
-            float acceleration = _currentSpeed > resultingAngle ? _configuration.deceleration : _configuration.acceleration;
+            // CHANGED: clamp before selecting acceleration/deceleration, so the
+            // decision is based on the actual target speed that will be applied.
             resultingAngle = Mathf.Min(resultingAngle, _configuration.maxSpeed);
-            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, acceleration * deltaTime);
-            float extraAngleToAdd = _currentSpeed;
 
-            float newAccumulatedAngle = (_accumulatedAngle + extraAngleToAdd + 360.0f) % 360.0f;
-            _accumulatedAngle = newAccumulatedAngle;
+            float acceleration = _currentSpeed > resultingAngle ? _configuration.deceleration : _configuration.acceleration;
+
+            _currentSpeed = Mathf.MoveTowards(_currentSpeed, resultingAngle, acceleration * deltaTime);
+
+            // CHANGED: preserve the original tuning scale rather than redefining
+            // maxSpeed. _currentSpeed is still the amount of rotation tuned for
+            // one 1/30-second reference interval; scale it to this frame's duration.
+            const float ReferenceDeltaTime = 1.0f / 30.0f;
+
+            _accumulatedAngle = Mathf.Repeat(_accumulatedAngle + _currentSpeed * (deltaTime / ReferenceDeltaTime), 360.0f);
+
             UpdateView(deltaTime);
 
-            if (_configuration.logSpeed) Debug.Log($"CURRENT SPEED: {_currentSpeed}      CURRENT DAMPED SPEED: {_configuration.speedThresholds.CurrentDampedSpeed}");
+            if (_configuration.logSpeed)
+            {
+                Debug.Log(
+                    $"CURRENT SPEED: {_currentSpeed}      " +
+                    $"CURRENT DAMPED SPEED: " +
+                    $"{_configuration.speedThresholds.CurrentDampedSpeed}"
+                );
+            }
         }
 
         private void UpdateView(float deltaTime)
         {
             Quaternion desiredRotation = Quaternion.AngleAxis(_accumulatedAngle, Vector3.up);
-            _rotating.rotation = Quaternion.Lerp(_rotating.rotation, desiredRotation, deltaTime * _configuration.rotationViewDamping);
+
+            // CHANGED: exponential damping makes visual follow-through consistent
+            // over elapsed time at different frame rates.
+            float rotationT = 1.0f - Mathf.Exp(-_configuration.rotationViewDamping * deltaTime);
+
+            _rotating.rotation = Quaternion.Lerp(_rotating.rotation, desiredRotation, rotationT);
+
             _configuration.speedThresholds.Update(deltaTime, _currentSpeed);
-            UpdateLooperColor(deltaTime);
-        }
-
-
-        private void UpdateRealDeltaTime(out bool skipUpdate)
-        {
-            System.DateTime nowTimestamp = System.DateTime.Now;
-            _realDeltaTime = (float)(nowTimestamp - _lastCachedTimestamp).TotalSeconds;
-
-            int derivedFrameRate = Mathf.RoundToInt(1.0f / _realDeltaTime);
-            if (derivedFrameRate > _configuration.fps)
-            {
-                //Debug.Log("Skip");
-                skipUpdate = true;
-                return;
-            }
-
-            skipUpdate = false;
-            _lastCachedTimestamp = nowTimestamp;
-            //Debug.Log($"{_realDeltaTime}   -->   {derivedFrameRate}");
+            UpdateLooperColor();
         }
 
         private void GetInput(float deltaTime, out ClockwiseCircleInput.Modifiers modifiers, out bool cancel, out Vector2 positionDelta)
@@ -236,16 +242,20 @@ namespace MouseCircle
                 }
                 else
                 {
-                    if (_previousJoystickInput_LookInputNormalized.sqrMagnitude < 0.001)
+                    if (_previousJoystickInput_LookInputNormalized.sqrMagnitude < 0.001f)
                     {
                         _previousJoystickInput_LookInputNormalized = lookInputNormalized;
                     }
                 }
 
-                lookInputNormalized = Vector2.Lerp(_previousJoystickInput_LookInputNormalized, lookInputNormalized, deltaTime * _configuration.joystickInputDampSpeed);
+                // CHANGED: frame-rate-consistent exponential smoothing of stick direction.
+                float joystickT = 1.0f - Mathf.Exp( -_configuration.joystickInputDampSpeed * deltaTime);
 
-                positionDelta = (lookInputNormalized - _previousJoystickInput_LookInputNormalized);
+                lookInputNormalized = Vector2.Lerp(_previousJoystickInput_LookInputNormalized, lookInputNormalized, joystickT);
+
+                positionDelta = lookInputNormalized - _previousJoystickInput_LookInputNormalized;
                 float positionDeltaMagnitude = positionDelta.magnitude;
+
                 if (positionDeltaMagnitude < 0.001f)
                 {
                     cancel = true;
@@ -254,8 +264,26 @@ namespace MouseCircle
                 {
                     Vector2 positionDeltaDirection = positionDelta / positionDeltaMagnitude;
                     float remappedPositionDeltaMagnitude = _configuration.joystickInputMagnitudeRemapCurve.Evaluate(positionDeltaMagnitude);
+
+                    // NEW: scale turning input by the stick's actual deflection.
+                    // The existing 0.95 threshold remains the activation point:
+                    // 0.95 -> 0 multiplier, 1.0 -> full multiplier.
+                    float joystickMagnitudeMultiplier = Mathf.Clamp01(
+                        (lookInputMagnitude - 0.95f) / (1.0f - 0.95f)
+                    );
+
+                    remappedPositionDeltaMagnitude *= joystickMagnitudeMultiplier;
+
                     positionDelta = positionDeltaDirection * remappedPositionDeltaMagnitude;
-                    if (_configuration.logJoystick) Debug.Log($"Joystick Delta Magnitude:   {positionDeltaMagnitude}   --->   {remappedPositionDeltaMagnitude}");
+
+                    if (_configuration.logJoystick)
+                    {
+                        Debug.Log(
+                            $"Joystick Delta Magnitude: {positionDeltaMagnitude} " +
+                            $"---> {remappedPositionDeltaMagnitude} " +
+                            $"(Stick: {lookInputMagnitude}, Multiplier: {joystickMagnitudeMultiplier})"
+                        );
+                    }
                 }
 
                 _previousJoystickInput_LookInputNormalized = lookInputNormalized;
@@ -275,10 +303,10 @@ namespace MouseCircle
                 Vector2 lookInput = _customInputActions.Default.Look_Joystick.ReadValue<Vector2>();
                 Vector3 joystickWorldPosition = new Vector3(lookInput.x, -1.0f, lookInput.y);
                 _mouseTrail.transform.position = joystickWorldPosition;
-            }                
+            }
         }
 
-        private void UpdateLooperColor(float deltaTime)
+        private void UpdateLooperColor()
         {
             Color currentColor = _configuration.speedThresholds.GetColor();
             SetLooperColor(currentColor);

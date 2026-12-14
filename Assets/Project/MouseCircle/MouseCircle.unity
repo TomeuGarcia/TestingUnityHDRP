@@ -819,19 +819,19 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b4c47b9ec8e7caf4aa1d370904cd9a55, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _inputMode: 0
+  _inputMode: 1
   _rotating: {fileID: 1808848262}
   _mouseTrail: {fileID: 1584734080}
   _looperRendererMaterial: {fileID: 2100000, guid: 8b5fa9ef5c3d92d4a885505159e9b5a6, type: 2}
   _configuration:
     fps: 60
-    useRealDeltaTime: 1
     logReset: 0
     logSpeed: 1
     logJoystick: 1
     modifiers_MouseInput:
       weight_Angle: 1
-      weight_Magnitude: 20
+      weight_Magnitude: 10
+      angleMagnitudeReference: 2
       resultMultiplier: 0.5
     joystickInputMagnitudeRemapCurve:
       serializedVersion: 2
@@ -888,6 +888,7 @@ MonoBehaviour:
     modifiers_JoystickInput:
       weight_Angle: 1
       weight_Magnitude: 1
+      angleMagnitudeReference: 0.5
       resultMultiplier: 0.3
     maxSpeed: 20
     acceleration: 100000
