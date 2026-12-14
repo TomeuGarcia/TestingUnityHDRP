@@ -680,7 +680,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1808848262}
   m_Layer: 0
-  m_Name: A
+  m_Name: Rotator
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -827,13 +827,12 @@ MonoBehaviour:
     fps: 60
     useRealDeltaTime: 1
     logReset: 0
-    logSpeed: 0
+    logSpeed: 1
     logJoystick: 1
-    mouseInputDampSpeed: 13
     modifiers_MouseInput:
-      weight_Angle: 0.2
-      weight_Magnitude: 40
-      resultMultiplier: 0.3
+      weight_Angle: 1
+      weight_Magnitude: 20
+      resultMultiplier: 0.5
     joystickInputMagnitudeRemapCurve:
       serializedVersion: 2
       m_Curve:
@@ -890,18 +889,19 @@ MonoBehaviour:
       weight_Angle: 1
       weight_Magnitude: 1
       resultMultiplier: 0.3
-    maxSpeed: 10
+    maxSpeed: 20
     acceleration: 100000
     deceleration: 100
+    rotationViewDamping: 10
     speedThresholds:
       _speedDamp: 4
       _speedMinChange: 4
       _thresholdBeats:
       - speed: 0
         color: {r: 0.7881363, g: 0.8396226, b: 0.8372719, a: 1}
-      - speed: 5
-        color: {r: 0.9150943, g: 0.5875504, b: 0.18560876, a: 1}
       - speed: 8
+        color: {r: 0.9150943, g: 0.5875504, b: 0.18560876, a: 1}
+      - speed: 13
         color: {r: 0.9339623, g: 0.18943575, b: 0.26361212, a: 1}
 --- !u!4 &1950830983
 Transform:

@@ -87,6 +87,7 @@ namespace MouseCircle
 
             [Space(15)]
             [Header("ROTATION - View")]
+            [SerializeField, Min(0.01f)] public float rotationViewDamping = 10.0f;
             [SerializeField] public SpeedThresholds speedThresholds;
         }
 
@@ -171,16 +172,19 @@ namespace MouseCircle
             float extraAngleToAdd = _currentSpeed;
 
             float newAccumulatedAngle = (_accumulatedAngle + extraAngleToAdd + 360.0f) % 360.0f;
-
             _accumulatedAngle = newAccumulatedAngle;
-            _rotating.rotation = Quaternion.AngleAxis(newAccumulatedAngle, Vector3.up);
+            UpdateView(deltaTime);
 
-            _configuration.speedThresholds.Update(deltaTime, _currentSpeed);
-
-            UpdateLooperColor(deltaTime);
             if (_configuration.logSpeed) Debug.Log($"CURRENT SPEED: {_currentSpeed}      CURRENT DAMPED SPEED: {_configuration.speedThresholds.CurrentDampedSpeed}");
         }
 
+        private void UpdateView(float deltaTime)
+        {
+            Quaternion desiredRotation = Quaternion.AngleAxis(_accumulatedAngle, Vector3.up);
+            _rotating.rotation = Quaternion.Lerp(_rotating.rotation, desiredRotation, deltaTime * _configuration.rotationViewDamping);
+            _configuration.speedThresholds.Update(deltaTime, _currentSpeed);
+            UpdateLooperColor(deltaTime);
+        }
 
 
         private void UpdateRealDeltaTime(out bool skipUpdate)
